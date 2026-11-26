@@ -150,6 +150,7 @@ gem "spreadsheet"
 # JS exec environment for asset precompile
 gem "mini_racer"
 
+
 # Bootstrap 5
 gem "sassc-rails"
 gem "bootstrap", "~> 5.3.8"
@@ -160,17 +161,26 @@ gem "momentjs-rails", ">= 2.9.0"
 # gem 'bootstrap3-datetimepicker-rails', '~> 4.17.47'
 
 # for soft delete
-# gem "paranoia", "~> 2.6"
 gem "acts_as_paranoid"
 
 # Google libphonenumber
 gem "telephone_number"
 
-gem "corika_invoices",  git: 'https://github.com/dc7kr/invoices-gem', ref: "43574000a0603af9e5b836e1fb73f62a7fda7b0e", tag: "2.13"
-gem "corika_sumup", git: 'https://github.com/dc7kr/sumup-gem', ref: "46a0fada1557a6d722a322595e7c87c3602a2898", tag: "1.2"
-# for developing the gem in parallel:
-#gem "corika_invoices", path: "/srv/src/invoices-gem"
-#gem "corika_sumup", path: "/srv/src/sumup_gem"
+# corika-* gems: GitHub in production, local checkouts for parallel gem development.
+# Local paths are used unless RAILS_ENV=production (or the checkout doesn't exist).
+corika_local = ENV["RAILS_ENV"] != "production" && ENV["CORIKA_GEMS_FROM_GITHUB"].nil?
+
+if corika_local && Dir.exist?("/srv/src/invoices-gem")
+  gem "corika_invoices", path: "/srv/src/invoices-gem"
+else
+  gem "corika_invoices", git: "https://github.com/dc7kr/invoices-gem", ref: "43574000a0603af9e5b836e1fb73f62a7fda7b0e", tag: "2.13"
+end
+
+if corika_local && Dir.exist?("/srv/src/sumup_gem")
+  gem "corika_sumup", path: "/srv/src/sumup_gem"
+else
+  gem "corika_sumup", git: "https://github.com/dc7kr/sumup-gem", ref: "46a0fada1557a6d722a322595e7c87c3602a2898", tag: "1.2"
+end
 
 # crypto
 # gem "attr_encrypted", "~> 3.1.0"
@@ -191,3 +201,4 @@ group :development do
   gem "rubocop-performance"
   gem "rubocop-rails"
 end
+
