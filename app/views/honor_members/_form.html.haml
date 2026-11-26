@@ -4,7 +4,7 @@
   =f.text_field :vorname
   =f.text_field :name
   =f.text_field :ort
-  =f.text_field :honorType
+  =f.select :honorType, t("honor_member.honor_types").map { |key, label| [label, key.to_s] }, { include_blank: true }
   =f.date_field :honorDate
   .row
     .control-label.col-sm-2=label(:honor_member, :deceased)
