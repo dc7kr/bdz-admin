@@ -12,6 +12,9 @@ gem "sqlite3", ">= 2.1"
 # Use Puma as the app server
 gem "puma", ">= 5.0"
 
+# Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
+gem "thruster", require: false
+
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]
 gem "importmap-rails"
 

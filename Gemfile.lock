@@ -524,6 +524,7 @@ GEM
     telephone_number (1.4.25)
     temple (0.10.4)
     thor (1.5.0)
+    thruster (0.1.28-x86_64-linux)
     tilt (2.8.0)
     timeout (0.6.1)
     tpm-key_attestation (0.14.2)
@@ -645,6 +646,7 @@ DEPENDENCIES
   sqlite3 (>= 2.1)
   stimulus-rails
   telephone_number
+  thruster
   turbo-rails
   tzinfo-data
   valid_email
