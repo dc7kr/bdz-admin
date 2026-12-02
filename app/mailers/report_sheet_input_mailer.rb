@@ -3,7 +3,6 @@ class ReportSheetInputMailer < ApplicationMailer
     # the MailingFiles are serialized here so we need to deserialize from hash first
 
     personalized_file = MailingFile.from_hash(personalized_hash)
-    MailingFile.from_hash(personalized_hash)
 
     @rsi = params[:rsi]
     @year = @rsi.report_sheet.year.to_s
@@ -23,10 +22,8 @@ class ReportSheetInputMailer < ApplicationMailer
 
     @from = BDZ_SETTINGS["contacts"]["gs"]
 
-    DOCS_CONFIG.archive_dir
-
     unless personalized_file.nil?
-      attachment_data = File.new(personalized_file.full_path).read
+      attachment_data = File.binread(personalized_file.full_path)
       attachments[personalized_file.orig_filename] = attachment_data
     end
 

@@ -4,6 +4,21 @@ class ReportSheetMailingsJob < ApplicationJob
   sidekiq_options retry: false
 
   def perform(p_year = Time.now.year+1, p_triggered_by = nil)
+    # prevent two overlapping runs (double click) from mailing the same orchestra twice
+    lock_path = File.join(DOCS_CONFIG.work_dir, "report_sheet_mailings.lock")
+    FileUtils.mkdir_p(DOCS_CONFIG.work_dir)
+
+    File.open(lock_path, File::RDWR | File::CREAT, 0o644) do |lock|
+      unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+        Rails.logger.warn("#{self.class} already running, aborting")
+        return
+      end
+
+      run_mailings(p_year, p_triggered_by)
+    end
+  end
+
+  def run_mailings(p_year, p_triggered_by)
     counters = {}
 
     counters[:skip] = 0
@@ -57,27 +72,26 @@ class ReportSheetMailingsJob < ApplicationJob
 
         if rsi.nil?
           Rails.logger.error("Report sheet input is nil!: #{orchestra.member.mglnr}")
+          counters[:orch_fail] += 1
+          results << { success: false, mode: "X", err: "no report sheet input", entity: orchestra.to_addressee }
         else
-          mailing_pdf = nil
           begin
             mailing_pdf = gen_anschreiben(orchestra, rsi)
-          rescue DocumentGenerationException => e
-            Rails.logger.error("Error generating PDF #{e.message}")
-            counters[:orch_fail] += 1
-            results << { success: false, mode: "X", entity: orchestra }
-            next
+            mailer_params = { rsi: rsi }
+            result = tool.deliver_mailing(ReportSheetInputMailer, orchestra.to_addressee, mailing_pdf, nil,
+                                          letterArray, mailer_params)
           rescue StandardError => e
-            Rails.logger.error e.message
+            # one broken orchestra must neither abort the run nor vanish from the report
+            Rails.logger.error("Report sheet mailing failed for #{orchestra.member.mglnr}: #{e.class}: #{e.message}")
             Rails.logger.error e.backtrace.join("\n")
+            counters[:orch_fail] += 1
+            results << { success: false, mode: "X", err: "#{e.class}: #{e.message}", entity: orchestra.to_addressee }
             next
           end
-          mailer_params = { rsi: rsi }
-          result = tool.deliver_mailing(ReportSheetInputMailer, orchestra.to_addressee, mailing_pdf, nil,
-                                        letterArray, mailer_params)
 
           results << result
 
-          if result[:success] == true
+          if result.is_a?(Hash) && result[:success] == true
             counters[:orch] += 1
           else
             counters[:orch_fail] += 1
@@ -88,11 +102,18 @@ class ReportSheetMailingsJob < ApplicationJob
 
     pdf_merged_file = nil
     doc_url = nil
+    counters[:letter] = letterArray.size
 
     if letterArray.size.positive?
       pdf_filename = "#{date_prefix}#{event_id}_meldebogen_anschreiben.pdf"
       pdf_merged_file = MailingFile.new(pdf_filename, pdf_filename, cur_year)
-      fa.merge_pdfs(letterArray, pdf_merged_file)
+      begin
+        fa.merge_pdfs(letterArray, pdf_merged_file)
+      rescue StandardError => e
+        Rails.logger.error("Merging letters failed: #{e.message}")
+        pdf_merged_file = nil
+        counters[:merge_failed] = true
+      end
     end
 
     unless pdf_merged_file.nil?
@@ -147,9 +168,46 @@ class ReportSheetMailingsJob < ApplicationJob
 
     Rails.logger.debug { "Stamping: temp file: #{temp_path} stamped: #{stamped_path}" }
 
+    # neither directory is guaranteed to exist (new year, fresh volume)
+    FileUtils.mkdir_p(workdir)
+    FileUtils.mkdir_p(file.full_dir)
+
+    begin
+      render_letter(temp_path, orchestra, member, rsi, anrede, url, mglnr)
+
+      retval = PDF::Toolkit.pdftk(temp_path, "background", template_file, "output", stamped_path)
+
+      unless retval
+        Rails.logger.error("Stamping failed")
+        raise DocumentGenerationException, "Error while stamping PDF"
+      end
+
+      retval = PDF::Toolkit.pdftk("A=#{stamped_path}", "B=#{template_file}", "cat", "A1", "B2-2", "output",
+                                  file.full_path)
+
+      unless retval
+        Rails.logger.error("PDF merge failed")
+        raise DocumentGenerationException, "Error re-merging PDFs"
+      end
+    ensure
+      FileUtils.rm_f([ stamped_path, temp_path ])
+    end
+
+    # return MailingFile instance
+    file
+  end
+
+  private
+
+  def render_letter(temp_path, orchestra, member, rsi, anrede, url, mglnr)
     Prawn::Document.generate(temp_path, page_size: "A4") do
+      font_families.update("LetterSerif" => {
+                             normal: File.join(BDZ_SETTINGS["fonts"]["dir"], BDZ_SETTINGS["fonts"]["serif"]["normal"]),
+                             bold: File.join(BDZ_SETTINGS["fonts"]["dir"], BDZ_SETTINGS["fonts"]["serif"]["bold"])
+                           })
+      font "LetterSerif"
+
       bounding_box([ 21, 340 ], width: 500, height: 50) do
-        font "Times-Roman"
         font_size 11
         text "Bitte melden Sie sich dazu unter #{url} mit Ihrer Mitgliedsnummer #{mglnr} und dem Passwort #{rsi.token} an.",
              align: :left
@@ -178,25 +236,5 @@ class ReportSheetMailingsJob < ApplicationJob
       end
     end
 
-    retval = PDF::Toolkit.pdftk(temp_path, "background", template_file, "output", stamped_path)
-
-    unless retval
-      Rails.logger.error("Stamping failed")
-      raise DocumentGenerationException, "Error while stamping PDF"
-    end
-
-    retval = PDF::Toolkit.pdftk("A=#{stamped_path}", "B=#{template_file}", "cat", "A1", "B2-2", "output",
-                                file.full_path)
-
-    unless retval
-      Rails.logger.error("PDF merge failed")
-      raise DocumentGenerationException, "Error re-merging PDFs"
-    end
-
-    File.unlink(stamped_path)
-    File.unlink(temp_path)
-
-    # return MailingFile instance
-    file
   end
 end

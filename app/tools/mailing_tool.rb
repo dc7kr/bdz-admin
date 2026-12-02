@@ -77,7 +77,7 @@ class MailingTool
     if addressee.event_class.nil?
       Rails.logger.info("Event class is nil.")
       Rails.logger.info("Letter success: #{addressee.id}.")
-      return
+      return { success: true, mode: "L", entity: addressee }
     end
 
     event = addressee.event_class.new_letter(@event_id, addressee.event_entity_id, subject.to_s)
@@ -121,6 +121,12 @@ class MailingTool
       record_mail_failure(addressee, e.message)
       Rails.logger.warn e.backtrace.join("\n")
       { err: e.message, entity: addressee, type: type, mode: "E" }
+    rescue StandardError => e
+      # mail building errors (missing attachment, template errors, ...) must not abort a whole bulk run
+      Rails.logger.error("Mail could not be built/sent: #{e.class}: #{e.message}")
+      Rails.logger.error e.backtrace.join("\n")
+      record_mail_failure(addressee, "#{e.class}: #{e.message}")
+      { err: "#{e.class}: #{e.message}", entity: addressee, type: type, mode: "E" }
     end
   end
 end

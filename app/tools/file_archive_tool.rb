@@ -25,12 +25,16 @@ class FileArchiveTool
   def merge_pdfs(to_merge, out_file)
     pdftk_exe = settings.pdftk
 
-    raise ConfigError("pdftk binary does not exist: #{pdftk_exe}") unless File.exist?(pdftk_exe)
+    raise DocumentGenerationException, "pdftk binary does not exist: #{pdftk_exe}" unless File.exist?(pdftk_exe)
 
-    Dir.chdir(out_file.full_dir)
+    FileUtils.mkdir_p(out_file.full_dir)
 
-    cmd = "#{pdftk_exe} #{to_merge.join(' ')} output #{out_file.full_path}"
-    Rails.logger.debug { "exec: #{cmd}" }
-    system(cmd)
+    # array form: no shell involved, no quoting problems, no chdir of the whole process
+    args = to_merge.map(&:full_path) + [ "cat", "output", out_file.full_path ]
+    Rails.logger.debug { "exec: #{pdftk_exe} #{args.join(' ')}" }
+
+    return if system(pdftk_exe, *args)
+
+    raise DocumentGenerationException, "pdftk merge failed (exit #{$?&.exitstatus})"
   end
 end

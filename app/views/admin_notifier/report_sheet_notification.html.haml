@@ -1,7 +1,7 @@
 Hallo #{@recipient.name},
 %br
 %br
-ein neuer Meldebogen-Anschreiben-Lauf wurde von #{@params[:triggered_by].name} (#{@params[:triggered_by].email}) durchgefuehrt. 
+ein neuer Meldebogen-Anschreiben-Lauf wurde von #{@params[:triggered_by]&.name} (#{@params[:triggered_by]&.email}) durchgefuehrt. 
 <br>
 
 Resultat:
@@ -28,3 +28,11 @@ Resultat:
   %br
   %a{ :href =>"#{@params[:pdf_url]}"}= @params[:pdf_url]
   verfuegbar.
+
+- failures = (@params[:results] || []).select { |r| r.is_a?(Hash) && r[:success] != true }
+- if failures.any?
+  %br
+  %p Fehlgeschlagen:
+  %ul
+    - failures.each do |f|
+      %li= "#{f[:entity]&.try(:company) || f[:entity]&.try(:name)} (#{f[:mode]}): #{f[:err]}"
