@@ -27,3 +27,4 @@
     .dropdown-divider
     %li= link_to "Invoice test", "/adm/invoice_check/", :class=>"dropdown-item"
     %li= link_to "Mail test", "/adm/mail_check/admin", :class=>"dropdown-item"
+    %li= link_to "Report sheet mailing PDF test", report_sheet_mailing_adm_pdf_test_index_path(year: Time.zone.now.year + 1), :class=>"dropdown-item", target: "_blank"
