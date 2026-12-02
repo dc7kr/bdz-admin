@@ -227,9 +227,7 @@ Rails.application.routes.draw do
   get "magazine_reports/calendar" => "magazine_reports#calendar"
   get "magazine_reports/counts" => "magazine_reports#counts"
 
-  get "api/rsm/gen_data" => "report_sheet_mailings#gen_data"
-  get "api/rsm/gen_mailings" => "report_sheet_mailings#gen_mailings"
-  get "api/rsm/test" => "report_sheet_mailings#test"
+  post "api/rsm/gen_mailings" => "report_sheet_mailings#gen_mailings"
 
 
   # Invoice generation checks
