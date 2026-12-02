@@ -572,6 +572,9 @@ Rails.application.routes.draw do
   namespace :adm do
     resources :letter_file_regeneration
     resources :pdf_test do
+      collection do
+        get :report_sheet_mailing
+      end
       member do
         get :report_sheet_reminder
       end

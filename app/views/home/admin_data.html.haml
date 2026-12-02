@@ -13,5 +13,4 @@
           %ul.nav.nav-pills.nav-stacked
             %li= link_to "Calendar Sync", upload_calendar_sync_index_path
             %li= link_to "SEPA regeneration", sepa_regeneration_index_path
-
-
+            %li= link_to "Test: Meldebogen-Anschreiben (PDF)", report_sheet_mailing_adm_pdf_test_index_path(year: Time.zone.now.year + 1), target: "_blank"
