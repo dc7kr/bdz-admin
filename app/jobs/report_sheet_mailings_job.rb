@@ -153,6 +153,10 @@ class ReportSheetMailingsJob < ApplicationJob
 
     template_file = "#{DOCS_CONFIG.template_dir}/meldebogen_anschreiben.#{year}.template.pdf"
 
+    unless File.file?(template_file)
+      raise DocumentGenerationException, "Template file missing: #{template_file}"
+    end
+
     anrede = if !anrede.nil? && anrede.length.positive?
                I18n.t("common.salutation_d.#{anrede}")
     else
