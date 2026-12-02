@@ -607,7 +607,7 @@ DEPENDENCIES
   icalendar
   importmap-rails
   jbuilder
-  json
+  json (< 3)
   kaminari
   kaminari-mongoid
   mini_racer

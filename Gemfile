@@ -127,7 +127,7 @@ gem "roo"
 # gem 'meta_where'
 gem "http_accept_language"
 
-gem "json"
+gem "json", "< 3" # json 3 dropped quirks_mode, which ActiveSupport 7.2 still passes
 
 gem "prawn"
 
