@@ -541,11 +541,12 @@ class Orchestra < ApplicationRecord
 
     rsi = ReportSheetInput.new_for_orchestra(self, rs_year)
 
-    if rsi.report_sheet.save
-      rsi.save
+    if rsi.report_sheet.save && rsi.save
+      rsi
     else
       logger.warn(rsi.report_sheet.errors.full_messages.join("\n"))
       logger.warn("Something went wrong during save of report sheet!")
+      nil
     end
   end
 

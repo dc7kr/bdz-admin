@@ -296,10 +296,6 @@ class OrchestrasController < AuthenticatedController
 
     rs_year = Time.zone.now.year
 
-    dateprefix = Time.zone.now.strftime "%Y%m%d%H%M%S_"
-    BDZ_SETTINGS["meldebogen_url"]
-    target = "#{INVOICE_CONFIG.archive_dir}/#{rs_year}/#{dateprefix}#{@orchestra.member.mglnr}_meldebogen_anschreiben.pdf"
-
     @rsi = ReportSheetInput.for_orchestra_and_year(@orchestra, rs_year)
 
     unless @rsi.nil?
@@ -314,8 +310,13 @@ class OrchestrasController < AuthenticatedController
 
     @rsi = @orchestra.gen_rsi(rs_year)
 
-    gen_anschreiben(@orchestra, @rsi)
-    send_file(target, filename: target, type: "application/octet-stream")
+    if @rsi.nil?
+      redirect_to @orchestra, status: :unprocessable_entity, notice: "Meldebogen-Eingabe konnte nicht erzeugt werden"
+      return
+    end
+
+    letter = gen_anschreiben(@orchestra, @rsi)
+    send_file(letter.full_path, filename: letter.orig_filename, type: "application/octet-stream")
   end
 
   # DELETE /orchestras/1
