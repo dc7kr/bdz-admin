@@ -43,6 +43,34 @@ class BaseInvoicesJob < ApplicationJob
     end
   end
 
+  # Runs the block only if no other process holds the named lock (cron run vs. manual trigger from
+  # the admin UI, possibly in another container). Uses a MariaDB named lock: it is released when the
+  # block ends or the DB connection dies, so a crashed job cannot leave a stale lock behind.
+  # Returns false without running the block if the lock is taken.
+  def with_db_lock(name)
+    conn = ActiveRecord::Base.connection
+    lock = conn.quote("bdz-admin:#{name}")
+
+    unless conn.select_value("SELECT GET_LOCK(#{lock}, 0)").to_i == 1
+      logger.warn("#{self.class}: lock #{name} is held by another run, aborting")
+      return false
+    end
+
+    begin
+      yield
+      true
+    ensure
+      conn.select_value("SELECT RELEASE_LOCK(#{lock})")
+    end
+  end
+
+  # the admin summary must never break a finished run (SMTP is flaky); log it instead
+  def notify_admins_safely(...)
+    send_mail(...)
+  rescue StandardError => e
+    logger.error("#{self.class}: admin notification failed: #{e.class}: #{e.message}")
+  end
+
   private
   def dl_url_for_file(file)
     url_helpers = Rails.application.routes.url_helpers

@@ -37,9 +37,18 @@ class PersonMember < ApplicationRecord
     h
   end
 
+  # members without a fee booking ('B') for the year. Members who left before the year starts are
+  # excluded even if CleanupJob has not soft-deleted them yet (it runs the same morning as the
+  # Jan 1 invoice run); members leaving during the year still pay for it.
   def self.notinvoiced(year)
-    joins(:member,
-          :tariff).joins("LEFT JOIN member_account_bookings mb ON members.id=mb.member_id AND mb.booking_type='B' and mb.booking_year = #{year}").where("mb.id IS NULL and tariffs.amount >0 and members.eintritt < now()").order("members.mglnr")
+    year = Integer(year)
+    joins(:member, :tariff)
+      .joins(sanitize_sql_array([ "LEFT JOIN member_account_bookings mb ON members.id=mb.member_id AND mb.booking_type='B' " \
+                                 "AND mb.booking_year = ?", year ]))
+      .where("mb.id IS NULL and tariffs.amount > 0 and members.eintritt < now()")
+      .where("members.austritt_zum IS NULL OR members.austritt_zum = '0000-00-00' OR members.austritt_zum >= ?",
+             Date.new(year, 1, 1))
+      .order("members.mglnr")
   end
 
   # records visible to the user according to its restricting entity

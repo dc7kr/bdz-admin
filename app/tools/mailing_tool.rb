@@ -44,6 +44,12 @@ class MailingTool
     false
   end
 
+  # true if the read timeout hit while waiting for the reply to the end of DATA, i.e. after the
+  # complete message had been handed to the server
+  def timed_out_after_data?(error)
+    error.is_a?(Net::ReadTimeout) && Array(error.backtrace).any? { |l| l.include?("Net::SMTP#data") }
+  end
+
   # entity is either the superclass member or a similar object that supports calls to:
   # email, event_class, id
   def record_mail_success(addressee, subject, letter_file = nil)
@@ -118,6 +124,15 @@ class MailingTool
       end
     rescue Net::SMTPAuthenticationError, Net::SMTPServerBusy, Net::SMTPSyntaxError, Net::SMTPFatalError, Net::SMTPUnknownError,
            Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNREFUSED, Errno::ECONNRESET, IOError, OpenSSL::SSL::SSLError => e
+      if timed_out_after_data?(e)
+        # The whole message was transmitted and only the server's final reply was missing: the mail is
+        # almost always delivered. Treat it as sent (no letter fallback, which would mean a second copy
+        # by post) but mark it unconfirmed so callers can report it.
+        Rails.logger.warn("Mail to #{addressee.id} sent, but SMTP did not confirm it: #{e.message}")
+        record_mail_success(addressee, "#{@event_title} (unbestätigt: #{e.message})", letter)
+        return { success: true, unconfirmed: true, mode: "E", entity: addressee }
+      end
+
       record_mail_failure(addressee, e.message)
       Rails.logger.warn e.backtrace.join("\n")
       { err: e.message, entity: addressee, type: type, mode: "E" }
