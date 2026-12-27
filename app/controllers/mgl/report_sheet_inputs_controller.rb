@@ -3,7 +3,8 @@ module Mgl
     layout "mgl"
 
     before_action :authorize, except: %i[login submit_login]
-    before_action :reject_locked, only: %i[step2 step3 step4 submit1 submit2 submit4 finalize confirm upload delete_members]
+    before_action :reject_locked, only: %i[step2 step3 step4 submit1 submit2 submit4 finalize confirm submit_confirm upload
+                                            delete_members]
 
     include ::ApplicationHelper
     include ::ButtonHelper
@@ -303,56 +304,52 @@ module Mgl
       end
     end
 
+    # a repeated submit within this window (double click, retry while the SMTP server is slow,
+    # reload) does not send the confirmation mail again
+    CONFIRM_RESEND_GUARD = 10.minutes
+
+    # GET: thank-you page (html) or the PDF of the report sheet input. Never sends mail.
     def confirm
       @rsi = ReportSheetInput.includes(:orchestra).find(params[:id])
       @rs = @rsi.report_sheet
 
-      cur_year = Time.zone.now.strftime "%Y"
-      event_id = "MB_#{@rs.year}_CONFIRM"
-
-      tool = MailingTool.new(cur_year.to_s, "gs", event_id, "Bestaetigung Meldebogeneingabe", false)
-      mailer_params = { rsi: @rsi }
-
-      if @rs.orchestra.nil?
-        @rs.orchestra = @rsi.orchestra
-        @rs.report_date = Time.zone.now
-        @rs.save
-
-        if @rs.errors.any?
-          @rs.errors.each do |attr, msg|
-            logger.error("#{attr} - #{msg}")
-          end
-        end
-
-        # admin notify about new RS
-        # @users = User.for_admin_notify
-
-        #	@users.each do |user|
-        # 		AdminNotifier.new_report_sheet(user,@rs).deliver
-        #	Rails.logger.info 'sent to %s' % user.email
-        #	end
-      end
-
-      mglnr = @rsi.orchestra.member.mglnr
-
-      datePrefix = Time.zone.now.strftime("%Y%m%d%H%M%S")
-      filename = "#{datePrefix}_meldebogen_#{@rsi.report_sheet.year}_#{mglnr}.pdf"
-      pdf = ReportSheetInputPdf.new(@rsi, view_context)
-      pdf_file = MailingFile.new(filename, filename, Time.zone.now.strftime("%Y"))
-      pdf.render_file pdf_file.full_path
-
       respond_to do |format|
-        format.html do
-          tool.deliver_mailing(ReportSheetConfirmationMail, @rsi.orchestra.to_addressee, pdf_file, nil, nil,
-                               mailer_params)
-        end
+        format.html
         format.pdf do
+          pdf_file = render_confirmation_pdf
           Rails.logger.debug { "Sending PDF: #{pdf_file.full_path}" }
-          send_file pdf_file.full_path, filename: "meldebogen_#{@rsi.report_sheet.year}_#{mglnr}.pdf",
+          send_file pdf_file.full_path, filename: "meldebogen_#{@rs.year}_#{@rsi.orchestra.member.mglnr}.pdf",
                                         type: "application/pdf",
                                         disposition: "inline"
         end
       end
+    end
+
+    # PUT: the binding submit from the finalize page. Sends the confirmation mail once, then redirects
+    # to the GET page so reloading it does not submit again.
+    def submit_confirm
+      @rsi = ReportSheetInput.includes(:orchestra).find(params[:id])
+      @rs = @rsi.report_sheet
+
+      event_id = "MB_#{@rs.year}_CONFIRM"
+      addressee = @rsi.orchestra.to_addressee
+
+      # the row lock serializes concurrent submits of the same input, so the second one sees the
+      # event recorded by the first one and skips the mail
+      @rsi.with_lock do
+        assign_report_sheet_orchestra
+
+        if MemberEvent.where(member_id: addressee.event_entity_id, event_id: event_id)
+                      .where(created_at: CONFIRM_RESEND_GUARD.ago..).exists?
+          Rails.logger.info("Confirmation #{event_id} for #{addressee.id} sent recently, not sending again")
+        else
+          tool = MailingTool.new(Time.zone.now.year.to_s, "gs", event_id, "Bestaetigung Meldebogeneingabe", false)
+          tool.deliver_mailing(ReportSheetConfirmationMail, addressee, render_confirmation_pdf, nil, nil,
+                               { rsi: @rsi })
+        end
+      end
+
+      redirect_to url_for(action: :confirm, id: @rsi), status: :see_other
     end
 
     # POST /report_sheet_inputs
@@ -503,6 +500,37 @@ module Mgl
 
     def contact_params(params)
       params.permit(OrchestraContact.permitted_params)
+    end
+
+    def render_confirmation_pdf
+      mglnr = @rsi.orchestra.member.mglnr
+      date_prefix = Time.zone.now.strftime("%Y%m%d%H%M%S")
+      filename = "#{date_prefix}_meldebogen_#{@rs.year}_#{mglnr}.pdf"
+      pdf_file = MailingFile.new(filename, filename, Time.zone.now.strftime("%Y"))
+      ReportSheetInputPdf.new(@rsi, view_context).render_file pdf_file.full_path
+      pdf_file
+    end
+
+    def assign_report_sheet_orchestra
+      if @rs.orchestra.nil?
+        @rs.orchestra = @rsi.orchestra
+        @rs.report_date = Time.zone.now
+        @rs.save
+
+        if @rs.errors.any?
+          @rs.errors.each do |attr, msg|
+            logger.error("#{attr} - #{msg}")
+          end
+        end
+
+        # admin notify about new RS
+        # @users = User.for_admin_notify
+
+        #	@users.each do |user|
+        # 		AdminNotifier.new_report_sheet(user,@rs).deliver
+        #	Rails.logger.info 'sent to %s' % user.email
+        #	end
+      end
     end
   end
 end

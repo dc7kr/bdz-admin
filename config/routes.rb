@@ -151,7 +151,7 @@ Rails.application.routes.draw do
         patch :finalize
         get :finalize
         get :confirm
-        put :confirm
+        put :confirm, action: :submit_confirm
         post "upload"
         get :delete_members
       end

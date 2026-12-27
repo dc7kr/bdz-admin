@@ -76,4 +76,9 @@
         = entity_row(@rs,:oz)
 
   = wizard_back_button( url_for(:action=>:step4, :id=>@report_sheet_input))
-  = wizard_forward_button("Verbindlich absenden", url_for(:action=>:confirm, :id=>@report_sheet_input))
+  -# PUT form instead of a link: a GET link gets prefetched by Turbo on hover and resubmitted on reload,
+  -# which sent the confirmation mail several times
+  = button_to url_for(:action=>:confirm, :id=>@report_sheet_input), method: :put, class: "btn btn-primary",
+    form_class: "d-inline", data: { turbo_submits_with: "Wird gesendet ..." } do
+    = my_fa_icon("step-forward")
+    Verbindlich absenden
